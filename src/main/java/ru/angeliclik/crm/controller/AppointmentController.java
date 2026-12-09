@@ -4,6 +4,7 @@ import ru.angeliclik.crm.dto.AppointmentRequest;
 import ru.angeliclik.crm.model.Appointment;
 import ru.angeliclik.crm.service.AppointmentService;
 
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import java.util.List;
@@ -26,14 +27,7 @@ public class AppointmentController {
     }
 
     @PostMapping
-    public Appointment create(@RequestBody AppointmentRequest request) {
-        return service.create(
-                request.getClientId(),
-                request.getMasterId(),
-                request.getServiceName(),
-                request.getStartTime(),
-                request.getDurationMinutes(),
-                request.getNotes()
-        );
+    public Appointment create(@Valid @RequestBody AppointmentRequest request) {
+        return service.create(request);
     }
 }

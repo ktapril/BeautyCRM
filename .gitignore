@@ -48,7 +48,11 @@ uploads/
 .env
 .env.*
 !.env.example
+!.env.test.example
 application-local.properties
 
 # Logs
 *.log
+
+# local verification output
+verification-report.md

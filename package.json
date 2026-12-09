@@ -1,4 +1,4 @@
-﻿{
+{
     "dependencies":  {
                          "lucide-react":  "^1.74.0",
                          "react-router-dom":  "^7.18.5"
@@ -8,6 +8,9 @@
                             "dotenv-cli":  "^11.1.0"
                         },
     "scripts":  {
-                    "dev":  "dotenv -e .env -- concurrently -k --kill-timeout 5000 -s first -n BACKEND,FRONTEND -c blue,green \"mvnw.cmd spring-boot:run\" \"node ./frontend/node_modules/vite/bin/vite.js ./frontend\""
+                    "dev":  "dotenv -e .env -- concurrently -k --kill-timeout 5000 -s first -n BACKEND,FRONTEND -c blue,green \"mvnw.cmd spring-boot:run\" \"node ./frontend/node_modules/vite/bin/vite.js ./frontend\"",
+                    "dev:test":  "dotenv -e .env.test -- concurrently -k --kill-timeout 5000 -s first -n BACKEND,FRONTEND -c blue,green \"mvnw.cmd spring-boot:run\" \"node ./frontend/node_modules/vite/bin/vite.js ./frontend\"",
+                    "test:backend":  "dotenv -e .env.test -- mvnw.cmd test",
+                    "test:frontend":  "npm --prefix frontend test"
                 }
 }

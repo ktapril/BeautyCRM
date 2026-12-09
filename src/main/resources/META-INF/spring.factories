@@ -1,0 +1,3 @@
+# Registers the database guard for EVERY way the application context is started:
+# spring-boot:run, java -jar, and @SpringBootTest. It runs before the DataSource and Flyway exist.
+org.springframework.context.ApplicationListener=ru.angeliclik.crm.config.DatabaseTargetGuard

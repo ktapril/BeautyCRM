@@ -101,3 +101,49 @@
 .auth-error { color: #c04444; }
 .auth-message { color: #39845b; }
 .header-user { font-size: 13px; }
+
+
+/* Angel Face logos */
+.auth-logo img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  flex: 0 0 34px;
+}
+
+
+/* Logo visibility in dark theme */
+body.dark .auth-logo img,
+body.dark .brand-logo {
+  filter: brightness(0) invert(1);
+}
+
+/* Angel Face logos */
+.auth-logo img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  flex: 0 0 34px;
+}
+
+/* Logo visibility in dark theme */
+body.dark .auth-logo img,
+body.dark .brand-logo {
+  filter: brightness(0) invert(1);
+}

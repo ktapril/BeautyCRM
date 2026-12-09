@@ -2,6 +2,7 @@ package ru.angeliclik.crm.service;
 
 import ru.angeliclik.crm.model.Client;
 import ru.angeliclik.crm.repository.ClientRepository;
+import ru.angeliclik.crm.salon.SalonContext;
 import org.springframework.stereotype.Service;
 import java.util.List;
 
@@ -9,9 +10,11 @@ import java.util.List;
 public class ClientService {
 
     private final ClientRepository repository;
+    private final SalonContext salonContext;
 
-    public ClientService(ClientRepository repository) {
+    public ClientService(ClientRepository repository, SalonContext salonContext) {
         this.repository = repository;
+        this.salonContext = salonContext;
     }
 
     public List<Client> getAll() {
@@ -19,6 +22,10 @@ public class ClientService {
     }
 
     public Client create(Client client) {
+        // fields owned by the server must not come from the request body
+        client.setDeleted(false);
+        client.setPhotoUrl(null);
+        client.setSalonId(salonContext.defaultSalonId());
         return repository.save(client);
     }
 

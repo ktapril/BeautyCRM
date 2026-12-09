@@ -4,6 +4,7 @@ import ru.angeliclik.crm.auth.User;
 import ru.angeliclik.crm.auth.UserRepository;
 import ru.angeliclik.crm.model.Master;
 import ru.angeliclik.crm.repository.MasterRepository;
+import ru.angeliclik.crm.salon.SalonContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,13 +16,16 @@ public class MasterService {
 
     private final MasterRepository repository;
     private final UserRepository userRepository;
+    private final SalonContext salonContext;
 
     public MasterService(
         MasterRepository repository,
-        UserRepository userRepository
+        UserRepository userRepository,
+        SalonContext salonContext
     ) {
         this.repository = repository;
         this.userRepository = userRepository;
+        this.salonContext = salonContext;
     }
 
     @Transactional(readOnly = true)
@@ -40,6 +44,7 @@ public class MasterService {
         }
 
         master.setDeleted(false);
+        master.setSalonId(salonContext.defaultSalonId());
         return repository.save(master);
     }
 

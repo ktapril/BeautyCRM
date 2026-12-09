@@ -1,5 +1,6 @@
 package ru.angeliclik.crm.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -23,6 +24,11 @@ public class Master {
     @Column(length = 100)
     private String email;
 
+    /** Salon this master works in. Set by the server, never by the client request. */
+    @JsonIgnore
+    @Column(nullable = false)
+    private Long salonId;
+
     private boolean deleted = false;
 
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -35,6 +41,9 @@ public class Master {
     public String getPhone() { return phone; }
     public String getEmail() { return email; }
     public boolean isDeleted() { return deleted; }
+
+    @JsonIgnore
+    public Long getSalonId() { return salonId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 
     public void setFullName(String fullName) { this.fullName = fullName; }
@@ -42,4 +51,7 @@ public class Master {
     public void setPhone(String phone) { this.phone = phone; }
     public void setEmail(String email) { this.email = email; }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
+
+    @JsonIgnore
+    public void setSalonId(Long salonId) { this.salonId = salonId; }
 }

@@ -5,6 +5,7 @@ import ru.angeliclik.crm.auth.dto.LoginRequest;
 import ru.angeliclik.crm.auth.dto.AuthResponse;
 import ru.angeliclik.crm.model.Client;
 import ru.angeliclik.crm.repository.ClientRepository;
+import ru.angeliclik.crm.salon.SalonContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final JwtService jwtService;
+    private final SalonContext salonContext;
 
     public AuthService(
         UserRepository userRepository,
@@ -29,7 +31,8 @@ public class AuthService {
         ClientRepository clientRepository,
         PasswordEncoder passwordEncoder,
         EmailService emailService,
-        JwtService jwtService
+        JwtService jwtService,
+        SalonContext salonContext
     ) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
@@ -37,6 +40,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
         this.jwtService = jwtService;
+        this.salonContext = salonContext;
     }
 
     @Transactional
@@ -95,6 +99,7 @@ public class AuthService {
                 client.setFullName(user.getFullName());
                 client.setEmail(user.getEmail());
                 client.setPhone(user.getPhone());
+                client.setSalonId(salonContext.defaultSalonId());
 
                 clientRepository.save(client);
                 user.setClient(client);
@@ -128,7 +133,8 @@ public class AuthService {
             user.getId(),
             user.getFullName(),
             user.getEmail(),
-            user.getRole().name()
+            user.getRole().name(),
+            user.getMaster() != null ? user.getMaster().getId() : null
         );
     }
 }

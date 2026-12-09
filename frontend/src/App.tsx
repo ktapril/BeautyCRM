@@ -6,9 +6,12 @@ import type { Area, Point } from 'react-easy-crop'
 import {
   LayoutDashboard, CalendarDays, ClipboardList, Users,
   Sparkles, BriefcaseBusiness, ChartNoAxesCombined, Settings,
-  Sun, Moon, Search, Pencil, Trash2
+  Sun, Moon, Search, Pencil, Trash2, Clock
 } from 'lucide-react'
 import { getClients, createClient, updateClient, deleteClient, uploadClientPhoto, getMasters, createMaster, updateMaster, deleteMaster, login, register, verifyEmail, logout, getCurrentUser, getAppointments, getMyAppointments } from './services/api'
+import ServicesPage from './pages/ServicesPage'
+import CalendarPage from './pages/CalendarPage'
+import MasterSchedulePage from './pages/MasterSchedulePage'
 import './App.css'
 
 interface Client {
@@ -46,6 +49,7 @@ const menu = [
   { id: 'schedule', label: 'Записи', icon: ClipboardList },
   { id: 'clients', label: 'Клиенты', icon: Users },
   { id: 'masters', label: 'Мастера', icon: BriefcaseBusiness },
+  { id: 'hours', label: 'График мастеров', icon: Clock },
   { id: 'staff', label: 'Сотрудники', icon: Users },
   { id: 'services', label: 'Услуги', icon: Sparkles },
   { id: 'stats', label: 'Статистика', icon: ChartNoAxesCombined },
@@ -58,6 +62,7 @@ const titles: Record<string, string> = {
   schedule: 'Все записи',
   clients: 'Клиенты',
   masters: 'Мастера',
+  hours: 'График мастеров',
   staff: 'Сотрудники',
   services: 'Услуги',
   stats: 'Статистика',
@@ -677,7 +682,7 @@ function App() {
     return (
       <div className="auth-screen">
         <form className="auth-card" onSubmit={(event) => { event.preventDefault(); handleAuth() }}>
-          <div className="auth-logo"><Sparkles size={24} /></div>
+          <div className="auth-logo"><img src="/angel-face-logo.png" alt="Angel Face" /></div>
           <h1>Ангельский лик</h1>
           <p className="auth-subtitle">Beauty CRM</p>
 
@@ -716,7 +721,9 @@ function App() {
     const statusLabels: Record<string, string> = {
       SCHEDULED: 'Запланирована',
       COMPLETED: 'Завершена',
+      CONFIRMED: 'Подтверждена',
       CANCELED: 'Отменена',
+      NO_SHOW: 'Не пришёл',
     }
 
     return (
@@ -724,7 +731,7 @@ function App() {
         <div className="auth-card" style={{ width: 'min(1100px, 95vw)', maxWidth: 'none' }}>
           <header className="header">
             <div className="logo">
-              <div className="logo-icon"><Sparkles size={19} /></div>
+              <img className="brand-logo" src="/angel-face-logo.png" alt="" />
               <span>Angel Face</span>
             </div>
             <div className="header-actions">
@@ -796,6 +803,8 @@ function App() {
               </table>
             </div>
           )}
+
+          <MasterSchedulePage masterId={currentUser.masterId} readOnly />
         </div>
       </div>
     )
@@ -805,7 +814,7 @@ function App() {
     return (
       <div className="auth-screen">
         <div className="auth-card">
-          <div className="auth-logo"><Sparkles size={24} /></div>
+          <div className="auth-logo"><img src="/angel-face-logo.png" alt="Angel Face" /></div>
           <h1>Здравствуйте, {currentUser.fullName}!</h1>
           <p className="auth-subtitle">Личный кабинет для вашей роли пока находится в разработке.</p>
           <button className="auth-submit" onClick={() => { logout(); setCurrentUser(null) }}>Выйти</button>
@@ -817,8 +826,8 @@ function App() {
     <>
       <header className="header">
         <div className="logo">
-          <div className="logo-icon"><Sparkles size={19} /></div>
-          <span>Beauty CRM</span>
+          <img className="brand-logo" src="/angel-face-logo.png" alt="" />
+          <span>Angel Face</span>
         </div>
 
         <div className="header-actions">
@@ -1050,7 +1059,9 @@ function App() {
                             const statusLabels: Record<string, string> = {
                               SCHEDULED: 'Запланирована',
                               COMPLETED: 'Завершена',
+                              CONFIRMED: 'Подтверждена',
                               CANCELED: 'Отменена',
+                              NO_SHOW: 'Не пришёл',
                             }
 
                             return (
@@ -1249,7 +1260,13 @@ function App() {
                 </p>
               </>
             )}
-            {!['dashboard', 'clients', 'schedule', 'masters', 'staff'].includes(activePage) && (
+            {activePage === 'services' && <ServicesPage />}
+
+            {activePage === 'calendar' && <CalendarPage />}
+
+            {activePage === 'hours' && <MasterSchedulePage />}
+
+            {!['dashboard', 'clients', 'schedule', 'masters', 'staff', 'services', 'calendar', 'hours'].includes(activePage) && (
               <p className="page-subtitle">
                 Раздел «{titles[activePage]}». Работа над ним ещё впереди.
               </p>
@@ -1708,6 +1725,9 @@ function App() {
 }
 
 export default App
+
+
+
 
 
 
