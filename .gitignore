@@ -1,58 +1,91 @@
-HELP.md
-target/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
-.vscode/
-
-# Dependencies
-node_modules/
-frontend/node_modules/
-
-# Build files
-frontend/dist/
-dist/
-target/
-
-# Uploaded files
-uploads/
-
-# Environment and secrets
+﻿# Environment and secrets
 .env
 .env.*
 !.env.example
 !.env.test.example
 application-local.properties
+*.local
 
-# Logs
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build artifacts
+target/
+**/target/
+build/
+**/build/
+dist/
+**/dist/
+dist-ssr/
+coverage/
+**/coverage/
+
+# Vite / Vitest / TypeScript cache
+.vite/
+**/.vite/
+.vitest/
+**/.vitest/
+.vitest-cache/
+**/.vitest-cache/
+*.tsbuildinfo
+
+# Uploaded user files and local data
+uploads/
+**/uploads/
+data/
+**/data/
+
+# Database backups and local databases
+*.dump
+*.dump.gz
+*.sql.gz
+*.backup.sql
+*.sql.backup
+*.sql.bak
+*.sqlite
+*.sqlite3
+*.db
+
+# Backups and temporary files
+*.backup
+*.bak
+*.old
+*.orig
+*.rej
+*.tmp
+*.temp
+*~
+
+# Logs and test reports
 *.log
-
-# local verification output
+logs/
+**/logs/
 verification-report.md
+test-results/
+playwright-report/
+
+# IDE and operating system
+.idea/
+.vscode/
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+Thumbs.db
+desktop.ini
+*.suo
+*.sw?
+*.sln
+
+# Maven wrapper
+.mvn/wrapper/maven-wrapper.jar
+
+# Other generated files
+HELP.md

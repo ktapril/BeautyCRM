@@ -85,31 +85,45 @@ public class ScheduleService {
     @Transactional(readOnly = true)
     public ScheduleResponse getSchedule(Long masterId, LocalDate from) {
         requireMaster(masterId);
-
         List<WorkingHoursResponse> hours = workingHoursRepository
                 .findByMasterIdOrderByWeekdayAscStartTimeAsc(masterId)
                 .stream().map(WorkingHoursResponse::of).toList();
-
         List<TimeOffResponse> timeOff = timeOffRepository
                 .findByMasterIdAndEndAtGreaterThanOrderByStartAtAsc(masterId, from.atStartOfDay())
                 .stream().map(TimeOffResponse::of).toList();
-
         return new ScheduleResponse(masterId, hours, timeOff);
+    }
+
+    /**
+     * Salon setting: how long before a visit a NEW start time may be chosen.
+     * Read by appointment creation / rescheduling so the offered grid and the
+     * validation can never disagree.
+     */
+    @Transactional(readOnly = true)
+    public int minBookingLeadMinutes(Long salonId) {
+        if (salonId == null) {
+            return 0;
+        }
+        return salonRepository.findById(salonId)
+                .map(Salon::getMinBookingLeadMinutes)
+                .orElse(0);
     }
 
     /**
      * Free start times for one master, one service and one date.
      * Duration is the master's effective duration of the service; the step is the
-     * salon's slot step. Everything offered here is accepted by {@link #assertWithinSchedule}.
+     * salon's slot step. The grid is shifted by the salon's booking lead, so
+     * everything offered here is also accepted by the appointment checks.
      */
     @Transactional(readOnly = true)
     public AvailabilityResponse availability(Long masterId, Long serviceId, LocalDate date) {
         Master master = requireMaster(masterId);
         OfferedService offered = catalogService.requireOfferedService(master, serviceId);
 
-        int step = salonRepository.findById(master.getSalonId())
-                .map(Salon::getSlotStepMinutes)
-                .orElse(DEFAULT_STEP_MINUTES);
+        // one read for both salon-level booking parameters
+        Salon salon = salonRepository.findById(master.getSalonId()).orElse(null);
+        int step = salon != null ? salon.getSlotStepMinutes() : DEFAULT_STEP_MINUTES;
+        int leadMinutes = salon != null ? salon.getMinBookingLeadMinutes() : 0;
 
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
@@ -126,8 +140,12 @@ public class ScheduleService {
                         masterId, dayEnd, dayStart, AppointmentStatus.CANCELED)
                 .forEach(appointment -> busy.add(new Interval(appointment.getStartTime(), appointment.getEndTime())));
 
+        // "now" for the grid includes the booking lead: a start must be strictly
+        // after now + lead, exactly as AppointmentService requires.
+        LocalDateTime earliest = LocalDateTime.now(clock).plusMinutes(leadMinutes);
+
         List<SlotResponse> slots = ScheduleRules
-                .freeSlotStarts(date, working, busy, offered.durationMinutes(), step, LocalDateTime.now(clock))
+                .freeSlotStarts(date, working, busy, offered.durationMinutes(), step, earliest)
                 .stream()
                 .map(start -> new SlotResponse(
                         start.format(HHMM),
@@ -147,24 +165,18 @@ public class ScheduleService {
     @Transactional(readOnly = true)
     public void assertWithinSchedule(Long masterId, LocalDateTime start, LocalDateTime end) {
         LocalDate date = start.toLocalDate();
-
         List<WorkingHours> rows = workingHoursRepository
                 .findByMasterIdAndWeekdayOrderByStartTimeAsc(masterId, date.getDayOfWeek().getValue());
-
         if (rows.isEmpty()) {
             throw new ConflictException("Мастер не работает в этот день");
         }
-
         List<DayInterval> working = toDayIntervals(rows);
-
         if (!ScheduleRules.fitsWorkingTime(new Interval(start, end), working)) {
             throw new ConflictException(
                     "Время записи выходит за рабочее время мастера (" + describe(working) + ")");
         }
-
         List<TimeOff> overlapping = timeOffRepository
                 .findByMasterIdAndStartAtLessThanAndEndAtGreaterThanOrderByStartAtAsc(masterId, end, start);
-
         if (!overlapping.isEmpty()) {
             throw new ConflictException(
                     "У мастера в это время нерабочий период (" + label(overlapping.get(0).getType()) + ")");
@@ -176,10 +188,8 @@ public class ScheduleService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkingHoursResponse addWorkingHours(Long masterId, WorkingHoursRequest request) {
         lockMaster(masterId);   // must stay the first database access
-
         DayInterval interval = toInterval(request.startTime(), request.endTime());
         List<WorkingHours> all = workingHoursRepository.findByMasterIdOrderByWeekdayAscStartTimeAsc(masterId);
-
         assertNoOverlap(all, request.weekday(), interval, null);
 
         WorkingHours row = new WorkingHours();
@@ -199,13 +209,10 @@ public class ScheduleService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public WorkingHoursResponse updateWorkingHours(Long masterId, Long id, WorkingHoursRequest request) {
         lockMaster(masterId);
-
         WorkingHours row = workingHoursRepository.findByIdAndMasterId(id, masterId)
                 .orElseThrow(() -> new NotFoundException("Рабочий интервал не найден"));
-
         DayInterval interval = toInterval(request.startTime(), request.endTime());
         List<WorkingHours> all = workingHoursRepository.findByMasterIdOrderByWeekdayAscStartTimeAsc(masterId);
-
         assertNoOverlap(all, request.weekday(), interval, id);
 
         List<WorkingHours> after = new ArrayList<>();
@@ -228,24 +235,19 @@ public class ScheduleService {
         row.setWeekday(request.weekday());
         row.setStartTime(interval.from());
         row.setEndTime(interval.to());
-
         return WorkingHoursResponse.of(workingHoursRepository.save(row));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteWorkingHours(Long masterId, Long id) {
         lockMaster(masterId);
-
         WorkingHours row = workingHoursRepository.findByIdAndMasterId(id, masterId)
                 .orElseThrow(() -> new NotFoundException("Рабочий интервал не найден"));
-
         List<WorkingHours> all = workingHoursRepository.findByMasterIdOrderByWeekdayAscStartTimeAsc(masterId);
         List<WorkingHours> after = new ArrayList<>(all);
         after.removeIf(existing -> existing.getId().equals(id));
-
         List<Interval> timeOff = asIntervals(upcomingTimeOff(masterId));
         assertNoBrokenAppointments(masterId, weekly(all), timeOff, weekly(after), timeOff);
-
         workingHoursRepository.delete(row);
     }
 
@@ -255,29 +257,22 @@ public class ScheduleService {
     public TimeOffResponse addTimeOff(Long masterId, TimeOffRequest request) {
         lockMaster(masterId);
         validateTimeOff(request);
-
         assertTimeOffAllowed(masterId, request, null);
-
         TimeOff row = new TimeOff();
         row.setMasterId(masterId);
         applyTimeOff(row, request);
-
         return TimeOffResponse.of(timeOffRepository.save(row));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TimeOffResponse updateTimeOff(Long masterId, Long id, TimeOffRequest request) {
         lockMaster(masterId);
-
         TimeOff row = timeOffRepository.findByIdAndMasterId(id, masterId)
                 .orElseThrow(() -> new NotFoundException("Нерабочий период не найден"));
-
         validateTimeOff(request);
-
         // all checks use values only; the managed entity is changed last
         assertTimeOffAllowed(masterId, request, id);
         applyTimeOff(row, request);
-
         return TimeOffResponse.of(timeOffRepository.save(row));
     }
 
@@ -285,10 +280,8 @@ public class ScheduleService {
     @Transactional
     public void deleteTimeOff(Long masterId, Long id) {
         requireMaster(masterId);
-
         TimeOff row = timeOffRepository.findByIdAndMasterId(id, masterId)
                 .orElseThrow(() -> new NotFoundException("Нерабочий период не найден"));
-
         timeOffRepository.delete(row);
     }
 
@@ -307,7 +300,6 @@ public class ScheduleService {
     private static DayInterval toInterval(LocalTime from, LocalTime to) {
         requireMinutePrecision(from);
         requireMinutePrecision(to);
-
         if (!to.isAfter(from)) {
             throw new IllegalArgumentException("Время окончания должно быть позже времени начала");
         }
@@ -354,7 +346,6 @@ public class ScheduleService {
             if (existing.getWeekday() != weekday || existing.getId() != null && existing.getId().equals(ignoreId)) {
                 continue;
             }
-
             DayInterval other = new DayInterval(existing.getStartTime(), existing.getEndTime());
             if (candidate.overlaps(other)) {
                 throw new ConflictException("Интервал пересекается с уже существующим: "
@@ -366,7 +357,6 @@ public class ScheduleService {
     private static void validateTimeOff(TimeOffRequest request) {
         requireMinutePrecision(request.startAt());
         requireMinutePrecision(request.endAt());
-
         if (!request.endAt().isAfter(request.startAt())) {
             throw new IllegalArgumentException("Окончание должно быть позже начала");
         }
@@ -389,10 +379,8 @@ public class ScheduleService {
                         + other.getStartAt().format(DATE_TIME) + " – " + other.getEndAt().format(DATE_TIME));
             }
         }
-
         Map<Integer, List<DayInterval>> weekly =
                 weekly(workingHoursRepository.findByMasterIdOrderByWeekdayAscStartTimeAsc(masterId));
-
         List<Interval> before = new ArrayList<>();
         List<Interval> after = new ArrayList<>();
         for (TimeOff existing : upcomingTimeOff(masterId)) {
@@ -403,7 +391,6 @@ public class ScheduleService {
             }
         }
         after.add(new Interval(request.startAt(), request.endAt()));
-
         assertNoBrokenAppointments(masterId, weekly, before, weekly, after);
     }
 
@@ -428,7 +415,6 @@ public class ScheduleService {
                             && !ScheduleRules.isCovered(period, weeklyAfter, timeOffAfter);
                 })
                 .toList();
-
         if (!broken.isEmpty()) {
             throw new ConflictException("Изменение затрагивает предстоящие записи (" + broken.size()
                     + "), первая: " + broken.get(0).getStartTime().format(DATE_TIME)

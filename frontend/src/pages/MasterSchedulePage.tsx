@@ -1,306 +1,421 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  getMasters, getMasterSchedule, getMasterServices,
-  addWorkingHours, updateWorkingHours, deleteWorkingHours,
-  addTimeOff, deleteTimeOff,
+  getMasters,
+  getMasterSchedule,
+  getMasterServices,
+  addWorkingHours,
+  updateWorkingHours,
+  deleteWorkingHours,
 } from '../services/api'
-import type { MasterSchedule, MasterServiceItem, TimeOffInput } from '../services/api'
+import type { MasterSchedule, MasterServiceItem } from '../services/api'
 import type { MasterLite } from '../types'
-import { WEEKDAYS, TIME_OFF_LABELS, errorText, formatDateTime, money, withSeconds } from './shared'
+import { WEEKDAYS, errorText, money } from './shared'
+import WeekScheduleEditor from '../components/schedule/WeekScheduleEditor'
+import CopyScheduleDialog from '../components/schedule/CopyScheduleDialog'
+import TimeOffPanel from '../components/schedule/TimeOffPanel'
+import {
+  WEEKDAY_NUMBERS,
+  breaksOf,
+  buildDraft,
+  cloneDraft,
+  dayMinutes,
+  formatDuration,
+  nextKey,
+  planDay,
+  sameDay,
+  validateDay,
+} from '../components/schedule/scheduleDraft'
+import type { WeekDraft } from '../components/schedule/scheduleDraft'
+import '../styles/schedule-editor.css'
 
 interface Props {
-  /** Fixed master (master's own cabinet). Without it, staff choose a master from a list. */
+  /** Fixed master (master's own cabinet). Without it, staff choose a master. */
   masterId?: number | null
   /** Master's cabinet: look only, no editing. */
   readOnly?: boolean
+  /** Optional parent refresh hook (calendar / dashboard). */
+  onChanged?: () => void
 }
 
-type TimeOffType = TimeOffInput['type']
+interface Message {
+  kind: 'success' | 'warning' | 'info'
+  text: string
+}
 
-/** Weekly working hours, time off and services of one master. */
-export default function MasterSchedulePage({ masterId: fixedMasterId, readOnly = false }: Props) {
+export default function MasterSchedulePage({
+  masterId: fixedMasterId,
+  readOnly = false,
+  onChanged,
+}: Props) {
   const [masters, setMasters] = useState<MasterLite[]>([])
   const [masterId, setMasterId] = useState<number | null>(fixedMasterId ?? null)
   const [schedule, setSchedule] = useState<MasterSchedule | null>(null)
   const [services, setServices] = useState<MasterServiceItem[]>([])
+  const [draft, setDraft] = useState<WeekDraft>(() => buildDraft(null))
+  const [original, setOriginal] = useState<WeekDraft>(() => buildDraft(null))
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<Message | null>(null)
+  const [dayErrors, setDayErrors] = useState<Record<number, string>>({})
+  const [copySource, setCopySource] = useState<number | null>(null)
 
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [weekday, setWeekday] = useState('1')
-  const [startTime, setStartTime] = useState('09:00')
-  const [endTime, setEndTime] = useState('18:00')
-
-  const [offType, setOffType] = useState<TimeOffType>('DAY_OFF')
-  const [offStart, setOffStart] = useState('')
-  const [offEnd, setOffEnd] = useState('')
-  const [offReason, setOffReason] = useState('')
+  const isFixed = fixedMasterId !== undefined && fixedMasterId !== null
 
   useEffect(() => {
-    if (fixedMasterId !== undefined && fixedMasterId !== null) return
+    if (isFixed) return
+    let active = true
     getMasters()
-      .then((list: MasterLite[]) => setMasters(list.filter((m) => !m.deleted)))
-      .catch((e) => setError(errorText(e)))
-  }, [fixedMasterId])
-
-  // bump to reload the schedule from the server
-  const [version, setVersion] = useState(0)
-  const reload = () => setVersion((v) => v + 1)
+      .then((list: MasterLite[]) => {
+        if (active) setMasters(list.filter((master) => !master.deleted))
+      })
+      .catch((event) => {
+        if (active) setError(errorText(event))
+      })
+    return () => {
+      active = false
+    }
+  }, [isFixed])
 
   useEffect(() => {
     if (masterId === null) return
     let active = true
+    setLoading(true)
+    setError('')
     Promise.all([getMasterSchedule(masterId), getMasterServices(masterId)])
       .then(([loaded, offered]) => {
         if (!active) return
         setSchedule(loaded)
         setServices(offered)
-        setError('')
+        const fresh = buildDraft(loaded)
+        setDraft(fresh)
+        setOriginal(cloneDraft(fresh))
+        setDayErrors({})
+        setMessage(null)
       })
-      .catch((e) => { if (active) setError(errorText(e)) })
-    return () => { active = false }
-  }, [masterId, version])
-
-  function resetHoursForm() {
-    setEditingId(null)
-    setStartTime('09:00')
-    setEndTime('18:00')
-  }
-
-  async function saveHours() {
-    if (masterId === null) return
-    if (!startTime || !endTime) return setError('Укажите время начала и окончания')
-    if (endTime <= startTime) return setError('Время окончания должно быть позже времени начала')
-
-    const data = { weekday: Number(weekday), startTime, endTime }
-    try {
-      if (editingId === null) await addWorkingHours(masterId, data)
-      else await updateWorkingHours(masterId, editingId, data)
-      resetHoursForm()
-      reload()
-    } catch (e) {
-      // e.g. 409: overlaps another interval, or would strand an existing appointment
-      setError(errorText(e))
-    }
-  }
-
-  async function removeHours(id: number) {
-    if (masterId === null) return
-    try {
-      await deleteWorkingHours(masterId, id)
-      reload()
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-
-  async function saveTimeOff() {
-    if (masterId === null) return
-    if (!offStart || !offEnd) return setError('Укажите начало и окончание нерабочего периода')
-    if (offEnd <= offStart) return setError('Окончание должно быть позже начала')
-
-    try {
-      await addTimeOff(masterId, {
-        startAt: withSeconds(offStart),
-        endAt: withSeconds(offEnd),
-        type: offType,
-        reason: offReason.trim() || undefined,
+      .catch((event) => {
+        if (active) setError(errorText(event))
       })
-      setOffStart('')
-      setOffEnd('')
-      setOffReason('')
-      reload()
-    } catch (e) {
-      setError(errorText(e))
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [masterId])
+
+  async function refreshTimeOff() {
+    if (masterId === null) return
+    try {
+      const fresh = await getMasterSchedule(masterId)
+      setSchedule(fresh)
+      onChanged?.()
+    } catch (event) {
+      setError(errorText(event))
     }
   }
 
-  async function removeTimeOff(id: number) {
-    if (masterId === null) return
-    try {
-      await deleteTimeOff(masterId, id)
-      reload()
-    } catch (e) {
-      setError(errorText(e))
+  const dirtyDays = useMemo(
+    () => WEEKDAY_NUMBERS.filter((day) => !sameDay(original[day], draft[day])),
+    [original, draft]
+  )
+  const dirty = dirtyDays.length > 0
+  const validationErrors = useMemo(() => {
+    const result: Record<number, string> = {}
+    for (const day of WEEKDAY_NUMBERS) {
+      const problem = validateDay(draft[day])
+      if (problem) result[day] = problem
     }
+    return result
+  }, [draft])
+  const hasValidation = Object.keys(validationErrors).length > 0
+
+  const stats = useMemo(() => {
+    let minutes = 0
+    let workingDays = 0
+    let breaks = 0
+    for (const day of WEEKDAY_NUMBERS) {
+      minutes += dayMinutes(draft[day])
+      if (draft[day].length > 0) workingDays += 1
+      breaks += breaksOf(draft[day]).length
+    }
+    return { minutes, workingDays, breaks }
+  }, [draft])
+
+  function changeMaster(value: string) {
+    setMasterId(value ? Number(value) : null)
+    setSchedule(null)
+    setMessage(null)
+    setDayErrors({})
   }
+
+  function resetChanges() {
+    setDraft(cloneDraft(original))
+    setDayErrors({})
+    setMessage(null)
+  }
+
+  function applyCopy(source: number, targets: number[]) {
+    const next = cloneDraft(draft)
+    for (const day of targets) {
+      next[day] = draft[source].map((interval) => ({
+        key: nextKey(),
+        id: null,
+        startTime: interval.startTime,
+        endTime: interval.endTime,
+      }))
+    }
+    setDraft(next)
+    setCopySource(null)
+    setMessage({
+      kind: 'info',
+      text: `Скопировано в дни: ${targets.map((day) => WEEKDAYS[day - 1]).join(', ')}. Нажмите «Сохранить расписание».`,
+    })
+  }
+
+  async function saveWeek() {
+    if (masterId === null || saving || !dirty) return
+    if (hasValidation) {
+      setMessage({ kind: 'warning', text: 'Исправьте ошибки в расписании перед сохранением.' })
+      return
+    }
+    setSaving(true)
+    setMessage(null)
+    setDayErrors({})
+    const failures: Record<number, string> = {}
+    const succeeded: number[] = []
+    for (const day of dirtyDays) {
+      const plan = planDay(day, original[day], draft[day])
+      if (!plan) continue
+      try {
+        for (const id of plan.deletes) {
+          await deleteWorkingHours(masterId, id)
+        }
+        for (const update of plan.updates) {
+          await updateWorkingHours(masterId, update.id, {
+            weekday: day,
+            startTime: update.startTime,
+            endTime: update.endTime,
+          })
+        }
+        for (const add of plan.adds) {
+          await addWorkingHours(masterId, { weekday: day, startTime: add.startTime, endTime: add.endTime })
+        }
+        succeeded.push(day)
+      } catch (event) {
+        failures[day] = errorText(event)
+      }
+    }
+    try {
+      const fresh = await getMasterSchedule(masterId)
+      setSchedule(fresh)
+      const rebuilt = buildDraft(fresh)
+      setDraft(rebuilt)
+      setOriginal(cloneDraft(rebuilt))
+    } catch (event) {
+      setError(errorText(event))
+    }
+    setDayErrors(failures)
+    const failedDays = Object.keys(failures).map(Number)
+    if (failedDays.length === 0) {
+      setMessage({ kind: 'success', text: 'Расписание сохранено.' })
+      onChanged?.()
+    } else {
+      const details = failedDays.map((day) => `${WEEKDAYS[day - 1]}: ${failures[day]}`).join(' · ')
+      setMessage({
+        kind: 'warning',
+        text:
+          succeeded.length > 0
+            ? `Сохранено частично (${succeeded.map((day) => WEEKDAYS[day - 1]).join(', ')}). Не применено: ${details}`
+            : `Не удалось сохранить: ${details}`,
+      })
+      if (succeeded.length > 0) onChanged?.()
+    }
+    setSaving(false)
+  }
+
+  const selectedMaster = masters.find((master) => master.id === masterId)
+  const masterName = isFixed
+    ? 'Мой график'
+    : selectedMaster?.fullName ?? (masterId !== null ? `Мастер №${masterId}` : '')
 
   return (
-    <div style={{ marginTop: readOnly ? 24 : 0 }}>
-      {readOnly ? (
-        <h3>Мой график и услуги</h3>
-      ) : (
-        <>
-          <p className="page-subtitle">Недельный график, выходные и отпуска мастеров</p>
-          <div className="form-group">
-            <label className="form-label" htmlFor="schedule-master">Мастер</label>
+    <div className="se-scope">
+      <div className="se-page-head">
+        <div>
+          <h2 className="se-page-title">Рабочий график</h2>
+          <p className="se-page-sub">
+            {readOnly
+              ? 'Мой график и услуги'
+              : 'Недельный график, перерывы и отсутствия мастера'}
+          </p>
+        </div>
+        {masterId !== null && <span className="se-master-name">{masterName}</span>}
+      </div>
+
+      {!isFixed && (
+        <div className="se-card se-master-picker">
+          <label className="se-field">
+            <span className="se-label">Мастер</span>
             <select
               id="schedule-master"
-              className="form-input"
+              className="se-input"
               value={masterId ?? ''}
-              onChange={(e) => { setSchedule(null); setMasterId(e.target.value ? Number(e.target.value) : null) }}
+              onChange={(event) => changeMaster(event.target.value)}
             >
               <option value="">Выберите мастера</option>
-              {masters.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}
+              {masters.map((master) => (
+                <option key={master.id} value={master.id}>
+                  {master.fullName}
+                </option>
+              ))}
             </select>
-          </div>
+          </label>
+          {!readOnly && masterId !== null && (
+            <div className="se-page-actions">
+              <button
+                type="button"
+                className="se-btn se-btn-ghost"
+                onClick={() => setCopySource(WEEKDAY_NUMBERS.find((day) => draft[day].length > 0) ?? 1)}
+                disabled={loading || !schedule}
+              >
+                Скопировать расписание
+              </button>
+              {dirty && (
+                <button type="button" className="se-btn se-btn-ghost" onClick={resetChanges} disabled={saving}>
+                  Сбросить изменения
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p className="se-alert se-alert-error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p
+          className={`se-alert ${message.kind === 'success' ? 'se-alert-success' : message.kind === 'info' ? 'se-alert-info' : 'se-alert-error'}`}
+          role={message.kind === 'success' ? 'status' : 'alert'}
+        >
+          {message.text}
+        </p>
+      )}
+
+      {masterId === null && !isFixed && (
+        <div className="se-empty">Выберите мастера, чтобы настроить его график.</div>
+      )}
+
+      {masterId !== null && loading && <div className="se-skeleton" aria-label="Загружаем расписание" />}
+
+      {masterId !== null && !loading && schedule && (
+        <>
+          <section className="se-card">
+            <div className="se-stats">
+              <span className="se-stat">
+                <strong>{stats.workingDays}</strong> рабочих дней
+              </span>
+              <span className="se-stat">
+                <strong>{formatDuration(stats.minutes)}</strong> в неделю
+              </span>
+              <span className="se-stat">
+                <strong>{stats.breaks}</strong> перерывов
+              </span>
+              {dirty && !readOnly && (
+                <span className="se-stat se-stat-dirty">
+                  Несохранённые изменения: {dirtyDays.map((day) => WEEKDAYS[day - 1]).join(', ')}
+                </span>
+              )}
+            </div>
+
+            <WeekScheduleEditor
+              draft={draft}
+              original={original}
+              dayErrors={{ ...dayErrors, ...validationErrors }}
+              readOnly={readOnly}
+              saving={saving}
+              onChange={setDraft}
+              onCopy={(source) => setCopySource(source)}
+            />
+
+            {!readOnly && (
+              <div className="se-savebar">
+                <span className="se-savebar-note">
+                  {dirty
+                    ? 'Изменения применяются к серверу по кнопке. Существующие записи защищены backend.'
+                    : 'Расписание актуально.'}
+                </span>
+                {dirty && (
+                  <button type="button" className="se-btn se-btn-ghost" onClick={resetChanges} disabled={saving}>
+                    Сбросить изменения
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="se-btn se-btn-primary"
+                  onClick={saveWeek}
+                  disabled={!dirty || saving || hasValidation}
+                >
+                  {saving ? 'Сохраняем…' : 'Сохранить расписание'}
+                </button>
+              </div>
+            )}
+          </section>
+
+          <TimeOffPanel
+            masterId={masterId}
+            items={schedule.timeOff}
+            readOnly={readOnly}
+            onChanged={refreshTimeOff}
+          />
+
+          <section className="se-card">
+            <div className="se-card-head">
+              <h3 className="se-card-title">{readOnly ? 'Мои услуги' : 'Услуги мастера'}</h3>
+            </div>
+            <div className="se-table-wrap">
+              <table className="se-table">
+                <thead>
+                  <tr>
+                    <th>Услуга</th>
+                    <th>Стоимость</th>
+                    <th>Длительность</th>
+                    <th>Статус</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {services.map((service) => (
+                    <tr key={service.serviceId}>
+                      <td>{service.name}</td>
+                      <td>{money(service.effectivePrice)}</td>
+                      <td>{service.effectiveDurationMinutes} мин</td>
+                      <td>{service.active ? 'Активна' : 'Отключена'}</td>
+                    </tr>
+                  ))}
+                  {services.length === 0 && (
+                    <tr>
+                      <td colSpan={4}>
+                        Услуги не назначены{readOnly ? '' : ' (раздел «Услуги»)'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
 
-      {error && <p style={{ color: '#B54545' }} role="alert">{error}</p>}
-
-      {masterId !== null && schedule && (
-        <>
-          <h3>Рабочие часы</h3>
-          <div className="table-wrapper">
-            <table>
-              <thead><tr><th>День недели</th><th>Рабочее время</th></tr></thead>
-              <tbody>
-                {WEEKDAYS.map((name, index) => {
-                  const rows = schedule.workingHours.filter((h) => h.weekday === index + 1)
-                  return (
-                    <tr key={name}>
-                      <td>{name}</td>
-                      <td>
-                        {rows.length === 0 && <span style={{ opacity: 0.7 }}>Выходной</span>}
-                        {rows.map((row) => (
-                          <span key={row.id} style={{ marginRight: 12 }}>
-                            {row.startTime}–{row.endTime}
-                            {!readOnly && (
-                              <>
-                                {' '}
-                                <button
-                                  className="btn btn-outline"
-                                  aria-label={`Изменить ${name} ${row.startTime}–${row.endTime}`}
-                                  onClick={() => {
-                                    setEditingId(row.id)
-                                    setWeekday(String(row.weekday))
-                                    setStartTime(row.startTime)
-                                    setEndTime(row.endTime)
-                                  }}
-                                >
-                                  Изменить
-                                </button>{' '}
-                                <button
-                                  className="btn btn-outline"
-                                  aria-label={`Удалить ${name} ${row.startTime}–${row.endTime}`}
-                                  onClick={() => removeHours(row.id)}
-                                >
-                                  Удалить
-                                </button>
-                              </>
-                            )}
-                          </span>
-                        ))}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {!readOnly && (
-            <div style={{ marginTop: 12 }}>
-              <div className="form-group">
-                <label className="form-label" htmlFor="hours-weekday">День недели</label>
-                <select id="hours-weekday" className="form-input" value={weekday} onChange={(e) => setWeekday(e.target.value)}>
-                  {WEEKDAYS.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="hours-start">С</label>
-                <input id="hours-start" type="time" className="form-input" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="hours-end">До</label>
-                <input id="hours-end" type="time" className="form-input" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-              </div>
-              <button className="btn btn-primary" onClick={saveHours}>
-                {editingId === null ? 'Добавить интервал' : 'Сохранить интервал'}
-              </button>{' '}
-              {editingId !== null && <button className="btn btn-outline" onClick={resetHoursForm}>Отмена</button>}
-              <p style={{ opacity: 0.7, fontSize: 12 }}>
-                Перерыв задаётся двумя интервалами в один день (например 09:00–13:00 и 14:00–18:00).
-              </p>
-            </div>
-          )}
-
-          <h3 style={{ marginTop: 24 }}>Нерабочие периоды</h3>
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr><th>Тип</th><th>С</th><th>По</th><th>Причина</th>{!readOnly && <th>Действия</th>}</tr>
-              </thead>
-              <tbody>
-                {schedule.timeOff.map((off) => (
-                  <tr key={off.id}>
-                    <td>{TIME_OFF_LABELS[off.type] ?? off.type}</td>
-                    <td>{formatDateTime(off.startAt)}</td>
-                    <td>{formatDateTime(off.endAt)}</td>
-                    <td>{off.reason ?? ''}</td>
-                    {!readOnly && (
-                      <td>
-                        <button className="btn btn-outline" aria-label={`Удалить период ${formatDateTime(off.startAt)}`} onClick={() => removeTimeOff(off.id)}>
-                          Удалить
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-                {schedule.timeOff.length === 0 && (
-                  <tr><td colSpan={readOnly ? 4 : 5}>Нерабочих периодов нет</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {!readOnly && (
-            <div style={{ marginTop: 12 }}>
-              <div className="form-group">
-                <label className="form-label" htmlFor="off-type">Тип</label>
-                <select id="off-type" className="form-input" value={offType} onChange={(e) => setOffType(e.target.value as TimeOffType)}>
-                  {Object.entries(TIME_OFF_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="off-start">Начало</label>
-                <input id="off-start" type="datetime-local" className="form-input" value={offStart} onChange={(e) => setOffStart(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="off-end">Окончание</label>
-                <input id="off-end" type="datetime-local" className="form-input" value={offEnd} onChange={(e) => setOffEnd(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="off-reason">Причина (необязательно)</label>
-                <input id="off-reason" className="form-input" value={offReason} onChange={(e) => setOffReason(e.target.value)} />
-              </div>
-              <button className="btn btn-primary" onClick={saveTimeOff}>Добавить период</button>
-              <p style={{ opacity: 0.7, fontSize: 12 }}>
-                Выходной на весь день: с 00:00 этого дня до 00:00 следующего.
-              </p>
-            </div>
-          )}
-
-          <h3 style={{ marginTop: 24 }}>Услуги мастера</h3>
-          <div className="table-wrapper">
-            <table>
-              <thead><tr><th>Услуга</th><th>Стоимость</th><th>Длительность</th><th>Статус</th></tr></thead>
-              <tbody>
-                {services.map((s) => (
-                  <tr key={s.serviceId}>
-                    <td>{s.name}</td>
-                    <td>{money(s.effectivePrice)}</td>
-                    <td>{s.effectiveDurationMinutes} мин</td>
-                    <td>{s.active ? 'Активна' : 'Отключена'}</td>
-                  </tr>
-                ))}
-                {services.length === 0 && (
-                  <tr><td colSpan={4}>Услуги не назначены{readOnly ? '' : ' (раздел «Услуги»)'}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </>
+      {copySource !== null && (
+        <CopyScheduleDialog
+          draft={draft}
+          initialSource={copySource}
+          onApply={applyCopy}
+          onClose={() => setCopySource(null)}
+        />
       )}
     </div>
   )

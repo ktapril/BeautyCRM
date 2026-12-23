@@ -1,3 +1,5 @@
+import { getPreferences } from '../preferences'
+
 export const WEEKDAYS = [
   'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье',
 ]
@@ -42,14 +44,37 @@ export function isoWeekday(date: string): number {
   return js === 0 ? 7 : js
 }
 
-/** 2030-03-04T10:00:00 -> 04.03.2030, 10:00 */
-export function formatDateTime(value: string): string {
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
-  return match ? `${match[3]}.${match[2]}.${match[1]}, ${match[4]}:${match[5]}` : value
+/**
+ * Display-only time formatting honouring the device preference.
+ * Never use this for <input type="time"> values or slot keys - those must stay
+ * "HH:mm"; use value.slice(11, 16) for machine-readable time.
+ */
+function displayTime(hours: string, minutes: string): string {
+  if (getPreferences().timeFormat === '12h') {
+    const hour = Number(hours)
+    const suffix = hour < 12 ? 'AM' : 'PM'
+    const hour12 = hour % 12 === 0 ? 12 : hour % 12
+    return `${hour12}:${minutes} ${suffix}`
+  }
+  return `${hours}:${minutes}`
 }
 
+/** 2030-03-04T10:00:00 -> 04.03.2030, 10:00 (or the chosen date/time format). */
+export function formatDateTime(value: string): string {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (!match) return value
+  const date = getPreferences().dateFormat === 'yyyy-MM-dd'
+    ? `${match[1]}-${match[2]}-${match[3]}`
+    : `${match[3]}.${match[2]}.${match[1]}`
+  return `${date}, ${displayTime(match[4], match[5])}`
+}
+
+/** Display time of an ISO date-time. Defaults to the previous "HH:mm" output. */
 export function timeOf(value: string): string {
-  return value.slice(11, 16)
+  const hours = value.slice(11, 13)
+  const minutes = value.slice(14, 16)
+  if (!/^\d{2}$/.test(hours) || !/^\d{2}$/.test(minutes)) return value.slice(11, 16)
+  return displayTime(hours, minutes)
 }
 
 /** Value of <input type="datetime-local"> ("2030-03-04T10:00") -> backend format. */

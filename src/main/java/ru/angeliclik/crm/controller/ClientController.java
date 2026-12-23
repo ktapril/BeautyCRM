@@ -30,6 +30,14 @@ public class ClientController {
         return service.getAll();
     }
 
+    @GetMapping("/search")
+    public List<Client> search(
+            @RequestParam("q") String q,
+            @RequestParam(value = "limit", defaultValue = "20") int limit
+    ) {
+        return service.search(q, limit);
+    }
+
     @PostMapping
     public Client create(@RequestBody Client client) {
         return service.create(client);

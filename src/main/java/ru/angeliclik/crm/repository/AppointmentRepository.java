@@ -3,6 +3,7 @@ package ru.angeliclik.crm.repository;
 import ru.angeliclik.crm.model.Appointment;
 import ru.angeliclik.crm.model.AppointmentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -28,6 +29,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             LocalDateTime end,
             LocalDateTime start,
             AppointmentStatus excluded
+    );
+
+    /** Same overlap check, but ignores the appointment being edited (no self-conflict). */
+    boolean existsByMaster_IdAndStartTimeLessThanAndEndTimeGreaterThanAndStatusNotAndIdNot(
+            Long masterId,
+            LocalDateTime end,
+            LocalDateTime start,
+            AppointmentStatus excluded,
+            Long id
     );
 
     /** Appointments of the master (except {@code excluded} status) that overlap [start, end). */
