@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import {
   getMyClientProfile,
   getMyClientAppointments,
@@ -21,11 +21,9 @@ import type { CrmUser } from './useCrmData'
 /**
  * Состояние и операции клиентского кабинета.
  *
- * Загружает профиль и записи только для роли CLIENT.
- * Не обращается к административным API (getClients, getMasters, getAppointments).
- *
- * onAvatarChange — опциональный колбэк, вызывается после загрузки или удаления
- * фотографии, чтобы обновить аватар в шапке без повторного входа.
+ * Зависимость useEffect стабилизирована через currentUser?.email,
+ * чтобы избежать повторных запросов при каждом рендере App
+ * (currentUser — новый объект при каждом парсинге sessionStorage).
  */
 export function useClientCabinet(
   currentUser: CrmUser | null | undefined,
@@ -36,28 +34,50 @@ export function useClientCabinet(
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Загрузка профиля и записей
+  // Стабильный ключ пользователя: email не меняется в рамках сессии.
+  // Это предотвращает повторные запросы при каждом рендере App.
+  const userKey = currentUser?.role === 'CLIENT' ? (currentUser as { email?: string }).email : null
+
+  // Ref для отслеживания, загружены ли уже данные для текущего пользователя
+  const loadedUserKey = useRef<string | null>(null)
+
   useEffect(() => {
-    if (currentUser?.role !== 'CLIENT') {
+    // Если роль не CLIENT — сразу выходим
+    if (!userKey) {
       setLoading(false)
       return
     }
 
+    // Если данные для этого пользователя уже загружены — не делаем повторный запрос
+    if (loadedUserKey.current === userKey) {
+      return
+    }
+
+    let active = true
     setLoading(true)
     setError('')
 
     Promise.all([getMyClientProfile(), getMyClientAppointments()])
       .then(([loadedProfile, loadedAppointments]) => {
-        setProfile(loadedProfile)
-        setAppointments(loadedAppointments)
+        if (active) {
+          setProfile(loadedProfile)
+          setAppointments(loadedAppointments)
+          loadedUserKey.current = userKey
+        }
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Не удалось загрузить данные')
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Не удалось загрузить данные')
+        }
       })
       .finally(() => {
-        setLoading(false)
+        if (active) {
+          setLoading(false)
+        }
       })
-  }, [currentUser])
+
+    return () => { active = false }
+  }, [userKey])
 
   // Создание записи
   const handleCreateAppointment = async (

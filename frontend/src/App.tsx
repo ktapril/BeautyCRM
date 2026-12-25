@@ -95,6 +95,7 @@ function App() {
   if (currentUser.role === 'CLIENT') {
     return (
       <ClientCabinetPage
+        currentUser={currentUser}
         fullName={currentUser.fullName}
         avatarUrl={currentUser.avatarUrl}
         salonName={crm.salonName}
