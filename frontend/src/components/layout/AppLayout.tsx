@@ -8,22 +8,24 @@ import MasterFormModal from '../masters/MasterFormModal'
 import StaffFormModal from '../staff/StaffFormModal'
 import PhotoCropModal from '../common/PhotoCropModal'
 import AppointmentFormModal from '../AppointmentFormModal'
+import type { Master } from '../../types/models'
 
 interface Props extends AppContentProps {
   fullName: string
   avatarUrl?: string | null
+  updateAvatar: (url: string | null) => void
   dark: boolean
   onToggleTheme: () => void
   onLogout: () => void
   onNavigate: (page: string) => void
+  masters: Master[]
+  masterActions: any
 }
 
-/**
- * Общая оболочка OWNER/ADMIN: шапка, боковое меню, область страниц и модалки.
- */
 export default function AppLayout({
   fullName,
   avatarUrl,
+  updateAvatar,
   dark,
   onToggleTheme,
   onLogout,
@@ -35,16 +37,19 @@ export default function AppLayout({
   masterActions,
   staffActions,
   appointmentEditor,
+  masters,
 }: Props) {
   return (
     <>
       <AppHeader
         salonName={crm.salonName}
         fullName={fullName}
+        role={role}
         avatarUrl={avatarUrl}
         dark={dark}
         onToggleTheme={onToggleTheme}
         onLogout={onLogout}
+        onAvatarUpdate={updateAvatar}
       />
       <div className="container">
         <AppSidebar role={role} activePage={activePage} onNavigate={onNavigate} />
@@ -94,12 +99,30 @@ export default function AppLayout({
       {masterActions.showMasterModal && (
         <MasterFormModal
           editingMasterId={masterActions.editingMasterId}
+          masterPhotoUrl={masters.find(m => m.id === masterActions.editingMasterId)?.photoUrl || null}
           form={masterActions.masterForm}
           setForm={masterActions.setMasterForm}
           fieldErrors={masterActions.masterFieldErrors}
           error={crm.masterError}
           onClose={() => masterActions.setShowMasterModal(false)}
           onSave={masterActions.handleSaveMaster}
+          onPickPhoto={masterActions.startMasterPhotoCrop}
+          onDeletePhoto={() => masterActions.editingMasterId && masterActions.handleDeleteMasterPhoto(masterActions.editingMasterId)}
+          uploadingPhoto={masterActions.masterUploadingPhoto}
+        />
+      )}
+      {masterActions.masterCropImage && (
+        <PhotoCropModal
+          image={masterActions.masterCropImage}
+          crop={masterActions.masterCrop}
+          zoom={masterActions.masterZoom}
+          uploading={masterActions.masterUploadingPhoto}
+          croppedAreaPixels={masterActions.masterCroppedAreaPixels}
+          onCropChange={masterActions.setMasterCrop}
+          onZoomChange={masterActions.setMasterZoom}
+          onCropComplete={masterActions.setMasterCroppedAreaPixels}
+          onCancel={masterActions.cancelMasterPhotoCrop}
+          onSave={() => masterActions.editingMasterId && masterActions.handleSaveMasterPhoto(masterActions.editingMasterId)}
         />
       )}
       {staffActions.showStaffModal && (

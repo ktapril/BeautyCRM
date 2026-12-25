@@ -2,20 +2,6 @@ import { useEffect, useState } from 'react'
 import { getCurrentUser, login, logout, register, verifyEmail } from '../services/api'
 import type { SessionUser } from '../types/models'
 
-/**
- * Сессия и вход в приложение.
- *
- * Перенесено из App.tsx без изменений: то же ленивое чтение сессии из
- * sessionStorage, тот же эффект verify-email (один раз при монтировании),
- * тот же порядок вызовов API и те же тексты ошибок.
- *
- * Вызывать ровно один раз, в App: у эффекта verify-email и у состояния сессии
- * один владелец. Сами экраны авторизации живут в components/auth.
- *
- * Тип SessionUser нужен потому, что getCurrentUser() возвращает any:
- * аннотация состояния возвращает проверку ролей и полей компилятору,
- * не меняя ни одного условия в коде.
- */
 export function useAuth() {
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(() => getCurrentUser())
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
@@ -63,6 +49,15 @@ export function useAuth() {
     setCurrentUser(null)
   }
 
+  function updateAvatar(newAvatarUrl: string | null) {
+    setCurrentUser((prev) => {
+      if (!prev) return null
+      const updated = { ...prev, avatarUrl: newAvatarUrl }
+      sessionStorage.setItem('authUser', JSON.stringify(updated))
+      return updated
+    })
+  }
+
   return {
     currentUser,
     authMode,
@@ -76,5 +71,6 @@ export function useAuth() {
     authLoading,
     handleAuth,
     handleLogout,
+    updateAvatar,
   }
 }

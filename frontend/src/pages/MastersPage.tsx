@@ -10,10 +10,6 @@ interface Props {
   onDelete: (id: number) => void
 }
 
-/**
- * Раздел «Мастера»: карточки специалистов.
- * Ошибку показывает и страница, и форма — это одно и то же состояние из useCrmData.
- */
 export default function MastersPage({
   masters,
   mastersLoading,
@@ -22,6 +18,13 @@ export default function MastersPage({
   onEdit,
   onDelete,
 }: Props) {
+  const getInitials = (name: string) => {
+    const words = name.trim().split(/\s+/).filter(Boolean)
+    if (words.length === 0) return 'М'
+    if (words.length === 1) return words[0][0].toUpperCase()
+    return (words[0][0] + words[1][0]).toUpperCase()
+  }
+
   return (
     <>
       <p className="page-subtitle">
@@ -41,6 +44,7 @@ export default function MastersPage({
           <table>
             <thead>
               <tr>
+                <th>Фото</th>
                 <th>Имя мастера</th>
                 <th>Специализация</th>
                 <th>Телефон</th>
@@ -51,6 +55,20 @@ export default function MastersPage({
             <tbody>
               {masters.map((master) => (
                 <tr key={master.id}>
+                  <td>
+                    <div style={{
+                      width: 40, height: 40, borderRadius: '50%', overflow: 'hidden',
+                      background: 'var(--primary-light, #eadde2)', color: 'var(--primary)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 14, fontWeight: 600
+                    }}>
+                      {master.photoUrl ? (
+                        <img src={master.photoUrl} alt={master.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        getInitials(master.fullName)
+                      )}
+                    </div>
+                  </td>
                   <td>{master.fullName}</td>
                   <td>{master.specialization || 'Не указана'}</td>
                   <td>{master.phone || 'Не указан'}</td>
@@ -75,7 +93,7 @@ export default function MastersPage({
               ))}
               {masters.length === 0 && (
                 <tr>
-                  <td colSpan={5}>Мастеров пока нет</td>
+                  <td colSpan={6}>Мастеров пока нет</td>
                 </tr>
               )}
             </tbody>

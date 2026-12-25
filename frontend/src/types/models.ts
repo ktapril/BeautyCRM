@@ -71,3 +71,56 @@ export interface SessionUser {
   masterId: number | null
   avatarUrl?: string | null
 }
+
+// ============================================================================
+// DTO клиентского кабинета (backend: ClientProfileResponse, ClientAppointmentResponse)
+// ============================================================================
+
+/** Профиль текущего клиента. */
+export interface ClientProfile {
+  id: number
+  fullName: string
+  email: string
+  phone: string
+  photoUrl: string | null
+  emailVerified: boolean
+  pendingEmail: string | null
+}
+
+/** Запись в клиентском кабинете. */
+export interface ClientAppointment {
+  id: number
+  serviceName: string
+  masterId: number
+  masterName: string
+  masterPhotoUrl: string | null
+  startTime: string
+  endTime: string
+  price: number | null
+  durationMinutes: number
+  status: string
+  notes: string | null
+}
+
+/** Запрос на создание записи клиентом. clientId НЕ передаётся. */
+export interface ClientAppointmentCreateRequest {
+  serviceId: number
+  masterId: number
+  startTime: string
+  notes?: string
+}
+
+/** Запрос на перенос записи клиентом. Все поля опциональны. clientId НЕ передаётся. */
+export interface ClientAppointmentUpdateRequest {
+  serviceId?: number | null
+  masterId?: number | null
+  startTime?: string | null
+  notes?: string | null
+}
+
+/** Запрос на обновление профиля клиента. */
+export interface ClientProfileUpdateRequest {
+  fullName?: string
+  phone?: string
+  email?: string
+}

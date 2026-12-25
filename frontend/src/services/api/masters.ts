@@ -73,3 +73,20 @@ export async function updateMasterService(
 export async function removeMasterService(masterId: number, serviceId: number) {
   await apiFetch(`${API_URL}/masters/${masterId}/services/${serviceId}`, { method: 'DELETE' })
 }
+
+export async function uploadMasterPhoto(id: number, file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await apiFetch(`${API_URL}/masters/${id}/photo`, {
+    method: 'POST',
+    body: formData,
+  })
+  return response.json()
+}
+
+export async function deleteMasterPhoto(id: number) {
+  const response = await apiFetch(`${API_URL}/masters/${id}/photo`, {
+    method: 'DELETE',
+  })
+  return response.json()
+}

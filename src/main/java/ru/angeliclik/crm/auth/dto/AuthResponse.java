@@ -5,7 +5,7 @@ package ru.angeliclik.crm.auth.dto;
  *
  * - masterId: идентификатор карточки мастера (только для роли MASTER, иначе null).
  * - avatarUrl: URL фотографии профиля. Заполняется для MASTER и CLIENT из связанной
- *              карточки. Для OWNER и ADMIN всегда null (фронтенд покажет инициалы).
+ *              карточки, для OWNER и ADMIN — из User.photoUrl.
  */
 public record AuthResponse(
     String token,
