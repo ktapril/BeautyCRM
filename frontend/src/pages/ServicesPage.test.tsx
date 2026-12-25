@@ -169,9 +169,10 @@ describe('ServicesPage: disable and delete', () => {
 describe('ServicesPage: masters of a service', () => {
   it('lists assigned masters and offers only free, not deleted, masters', async () => {
     mocked.getServiceMasters.mockResolvedValue([{
-      masterId: 10, fullName: 'Anna', specialization: 'cosmetologist',
-      customPrice: 4000, customDurationMinutes: null, effectivePrice: 4000, effectiveDurationMinutes: 60,
-    }])
+  masterId: 10, fullName: 'Anna', specialization: 'cosmetologist',
+  photoUrl: null,
+  customPrice: 4000, customDurationMinutes: null, effectivePrice: 4000, effectiveDurationMinutes: 60,
+}])
     render(<ServicesPage />)
     await screen.findByText('Facial')
 
@@ -197,9 +198,11 @@ describe('ServicesPage: masters of a service', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Выберите мастера')
 
     mocked.getServiceMasters.mockResolvedValue([{
-      masterId: 11, fullName: 'Olga', specialization: '', customPrice: 4000, customDurationMinutes: null,
-      effectivePrice: 4000, effectiveDurationMinutes: 60,
-    }])
+  masterId: 11, fullName: 'Olga', specialization: '',
+  photoUrl: null,
+  customPrice: 4000, customDurationMinutes: null,
+  effectivePrice: 4000, effectiveDurationMinutes: 60,
+}])
     fireEvent.change(screen.getByLabelText('Мастер'), { target: { value: '11' } })
     fireEvent.change(screen.getByLabelText('Личная стоимость, ₽ (необязательно)'), { target: { value: '4000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Назначить мастеру' }))

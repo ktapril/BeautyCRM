@@ -17,6 +17,13 @@ function getLocalToday(): string {
   return `${yyyy}-${mm}-${dd}`
 }
 
+function getInitials(fullName: string): string {
+  const words = fullName.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  if (words.length === 1) return words[0][0].toUpperCase()
+  return (words[0][0] + words[1][0]).toUpperCase()
+}
+
 export function ClientBookingForm({ onSubmit, onSuccess }: Props) {
   const [services, setServices] = useState<CatalogService[]>([])
   const [masters, setMasters] = useState<ServiceMaster[]>([])
@@ -53,7 +60,6 @@ export function ClientBookingForm({ onSubmit, onSuccess }: Props) {
 
   // Загрузка мастеров при выборе услуги
   useEffect(() => {
-    // Сбрасываем флаг ДО проверки — иначе при очистке услуги интерфейс зависнет
     if (!selectedServiceId) {
       setMastersLoading(false)
       setMasters([])
@@ -87,7 +93,6 @@ export function ClientBookingForm({ onSubmit, onSuccess }: Props) {
 
   // Загрузка слотов при выборе мастера и даты
   useEffect(() => {
-    // Сбрасываем флаг ДО проверки — иначе при очистке мастера/даты интерфейс зависнет
     if (!selectedMasterId || !selectedDate || !selectedServiceId) {
       setAvailabilityLoading(false)
       setSelectedSlot(null)
@@ -176,24 +181,71 @@ export function ClientBookingForm({ onSubmit, onSuccess }: Props) {
           <h3>Шаг 2: Выберите мастера</h3>
           {mastersLoading ? (
             <p>Загрузка...</p>
+          ) : masters.length === 0 ? (
+            <p>Нет мастеров для этой услуги.</p>
           ) : (
-            <select
-              className="form-input"
-              value={selectedMasterId ?? ''}
-              onChange={(e) => {
-                setSelectedMasterId(Number(e.target.value) || null)
-                setSelectedDate('')
-                setSelectedSlot(null)
-              }}
-              disabled={submitting}
-            >
-              <option value="">-- Выберите мастера --</option>
-              {masters.map((m) => (
-                <option key={m.masterId} value={m.masterId}>
-                  {m.fullName} — {m.effectivePrice} ₽ ({m.effectiveDurationMinutes} мин)
-                </option>
-              ))}
-            </select>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+              {masters.map((m) => {
+                const isSelected = selectedMasterId === m.masterId
+                return (
+                  <button
+                    key={m.masterId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMasterId(m.masterId)
+                      setSelectedDate('')
+                      setSelectedSlot(null)
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 10,
+                      border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--border-color, #ddd)'}`,
+                      borderRadius: 12,
+                      background: isSelected ? 'var(--primary-light, #eadde2)' : 'var(--card, #fff)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        flex: '0 0 auto',
+                        background: 'var(--primary-light, #eadde2)',
+                        color: 'var(--primary, #9b716b)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontSize: 14,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {m.photoUrl ? (
+                        <img
+                          src={m.photoUrl}
+                          alt={m.fullName}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      ) : (
+                        getInitials(m.fullName)
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{m.fullName}</div>
+                      {m.specialization && (
+                        <div style={{ fontSize: 12, color: 'var(--text-light, #9a8e89)' }}>{m.specialization}</div>
+                      )}
+                      <div style={{ fontSize: 12, marginTop: 2 }}>
+                        {m.effectivePrice} ₽ · {m.effectiveDurationMinutes} мин
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
       )}

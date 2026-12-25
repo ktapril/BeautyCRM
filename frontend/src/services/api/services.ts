@@ -23,6 +23,7 @@ export interface ServiceMaster {
   masterId: number
   fullName: string
   specialization: string | null
+  photoUrl: string | null
   customPrice: number | null
   customDurationMinutes: number | null
   effectivePrice: number
