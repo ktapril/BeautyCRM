@@ -2,10 +2,15 @@ package ru.angeliclik.crm.repository;
 
 import ru.angeliclik.crm.model.Appointment;
 import ru.angeliclik.crm.model.AppointmentStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
 
@@ -19,11 +24,6 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     List<Appointment> findByClient_Id(Long clientId);
 
-    /**
-     * Is there an appointment of this master (in any status except {@code excluded})
-     * that overlaps the period [start, end)?
-     * Overlap rule: existing.start < newEnd AND existing.end > newStart.
-     */
     boolean existsByMaster_IdAndStartTimeLessThanAndEndTimeGreaterThanAndStatusNot(
             Long masterId,
             LocalDateTime end,
@@ -31,7 +31,6 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             AppointmentStatus excluded
     );
 
-    /** Same overlap check, but ignores the appointment being edited (no self-conflict). */
     boolean existsByMaster_IdAndStartTimeLessThanAndEndTimeGreaterThanAndStatusNotAndIdNot(
             Long masterId,
             LocalDateTime end,
@@ -40,7 +39,6 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             Long id
     );
 
-    /** Appointments of the master (except {@code excluded} status) that overlap [start, end). */
     List<Appointment> findByMaster_IdAndStartTimeLessThanAndEndTimeGreaterThanAndStatusNot(
             Long masterId,
             LocalDateTime end,
@@ -48,7 +46,6 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             AppointmentStatus excluded
     );
 
-    /** Upcoming (not yet finished) appointments of the master, except {@code excluded} status. */
     List<Appointment> findByMaster_IdAndEndTimeGreaterThanAndStatusNotOrderByStartTimeAsc(
             Long masterId,
             LocalDateTime from,
@@ -56,4 +53,13 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     );
 
     boolean existsByServiceId(Long serviceId);
+
+    /**
+     * Загружает запись с пессимистической блокировкой строки (SELECT ... FOR UPDATE).
+     * Используется при смене статуса, чтобы исключить гонку между параллельными
+     * запросами на одну и ту же запись.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Appointment a where a.id = :id")
+    Optional<Appointment> findByIdForUpdate(@Param("id") Long id);
 }
