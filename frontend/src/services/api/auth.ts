@@ -31,6 +31,7 @@ export async function login(data: { email: string; password: string }): Promise<
     email: result.email,
     role: result.role,
     masterId: result.masterId ?? null,
+    avatarUrl: result.avatarUrl ?? null,
   }
   sessionStorage.setItem('authToken', result.token)
   sessionStorage.setItem('authUser', JSON.stringify(session))
@@ -55,6 +56,8 @@ const USER_ROLES: readonly UserRole[] = ['OWNER', 'ADMIN', 'MASTER', 'CLIENT']
  * Проверяет объект из хранилища перед тем, как считать его пользователем.
  * Значения полей не нормализуются: либо объект уже соответствует SessionUser,
  * либо сессия считается некорректной.
+ * 
+ * Поле avatarUrl опциональное — старые сессии без него остаются валидными.
  */
 function isSessionUser(value: unknown): value is SessionUser {
   if (typeof value !== 'object' || value === null) return false

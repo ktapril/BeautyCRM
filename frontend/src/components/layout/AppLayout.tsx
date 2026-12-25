@@ -11,6 +11,7 @@ import AppointmentFormModal from '../AppointmentFormModal'
 
 interface Props extends AppContentProps {
   fullName: string
+  avatarUrl?: string | null
   dark: boolean
   onToggleTheme: () => void
   onLogout: () => void
@@ -19,17 +20,10 @@ interface Props extends AppContentProps {
 
 /**
  * Общая оболочка OWNER/ADMIN: шапка, боковое меню, область страниц и модалки.
- *
- * Модалки смонтированы здесь же, где были в App.tsx — соседями div.container
- * внутри корневого фрагмента. Оверлеи используют position: fixed, поэтому их
- * нельзя опускать внутрь контейнера страницы: он может создать свой containing
- * block и сломать позиционирование и затемнение.
- *
- * Состояние и запросы живут в хуках, вызванных в App; компонент только
- * раскладывает переданные данные и обработчики.
  */
 export default function AppLayout({
   fullName,
+  avatarUrl,
   dark,
   onToggleTheme,
   onLogout,
@@ -47,6 +41,7 @@ export default function AppLayout({
       <AppHeader
         salonName={crm.salonName}
         fullName={fullName}
+        avatarUrl={avatarUrl}
         dark={dark}
         onToggleTheme={onToggleTheme}
         onLogout={onLogout}

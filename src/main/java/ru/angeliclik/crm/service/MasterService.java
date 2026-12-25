@@ -33,6 +33,12 @@ public class MasterService {
         return repository.findByDeletedFalse();
     }
 
+    @Transactional(readOnly = true)
+    public Master findById(Long id) {
+        return repository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Мастер не найден"));
+    }
+
     @Transactional
     public Master create(Master master) {
         master.setFullName(validateName(master.getFullName()));
@@ -44,6 +50,7 @@ public class MasterService {
         }
 
         master.setDeleted(false);
+        master.setPhotoUrl(null); // Безопасный сброс при создании
         master.setSalonId(salonContext.defaultSalonId());
         return repository.save(master);
     }
@@ -82,6 +89,33 @@ public class MasterService {
         master.setPhone(phone);
         master.setEmail(email);
 
+        return repository.save(master);
+    }
+
+    @Transactional
+    public Master updatePhoto(Long id, String photoUrl) {
+        Master master = repository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Мастер не найден"));
+        
+        if (master.isDeleted()) {
+            throw new RuntimeException("Мастер не найден");
+        }
+        
+        master.setPhotoUrl(photoUrl);
+        return repository.save(master);
+    }
+
+    @Transactional
+    public Master deletePhoto(Long id) {
+        Master master = repository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Мастер не найден"));
+        
+        if (master.isDeleted()) {
+            throw new RuntimeException("Мастер не найден");
+        }
+        
+        // Физическое удаление файла отложено, обнуляем только ссылку в БД
+        master.setPhotoUrl(null);
         return repository.save(master);
     }
 

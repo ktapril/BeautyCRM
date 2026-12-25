@@ -1,3 +1,4 @@
+
 package ru.angeliclik.crm.auth;
 
 import ru.angeliclik.crm.auth.dto.RegisterRequest;
@@ -46,7 +47,6 @@ public class AuthService {
     @Transactional
     public void register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
-
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Этот email уже зарегистрирован");
         }
@@ -58,7 +58,6 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setRole(Role.CLIENT);
         user.setEmailVerified(false);
-
         userRepository.save(user);
 
         String token = UUID.randomUUID().toString();
@@ -84,23 +83,18 @@ public class AuthService {
         user.setEmailVerified(true);
 
         if (user.getRole() == Role.CLIENT && user.getClient() == null) {
-            List<Client> matchingClients =
-                clientRepository.findByEmailIgnoreCaseAndDeletedFalse(user.getEmail());
-
+            List<Client> matchingClients = clientRepository.findByEmailIgnoreCaseAndDeletedFalse(user.getEmail());
             if (matchingClients.size() == 1) {
                 Client client = matchingClients.get(0);
-
                 if (!userRepository.existsByClientId(client.getId())) {
                     user.setClient(client);
                 }
-
             } else if (matchingClients.isEmpty()) {
                 Client client = new Client();
                 client.setFullName(user.getFullName());
                 client.setEmail(user.getEmail());
                 client.setPhone(user.getPhone());
                 client.setSalonId(salonContext.defaultSalonId());
-
                 clientRepository.save(client);
                 user.setClient(client);
             }
@@ -110,6 +104,7 @@ public class AuthService {
         tokenRepository.delete(verificationToken);
     }
 
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByEmailIgnoreCase(request.email().trim())
             .orElseThrow(() -> new IllegalArgumentException("Неверный email или пароль"));
@@ -117,24 +112,38 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new IllegalArgumentException("Неверный email или пароль");
         }
-
         if (!user.isEmailVerified()) {
             throw new IllegalArgumentException("Сначала подтвердите email");
         }
-
         if (!user.isEnabled()) {
             throw new IllegalArgumentException("Доступ к аккаунту заблокирован");
         }
 
         String token = jwtService.generateToken(user);
 
+        // Определяем URL аватара на основе роли и связанной карточки.
+        String avatarUrl = null;
+
+        if (user.getRole() == Role.MASTER && user.getMaster() != null) {
+            avatarUrl = user.getMaster().getPhotoUrl();
+        } else if (user.getRole() == Role.CLIENT && user.getClient() != null) {
+            avatarUrl = user.getClient().getPhotoUrl();
+        }
+
+        // Идентификатор карточки мастера передается только для роли MASTER.
+        Long masterId = user.getRole() == Role.MASTER && user.getMaster() != null
+            ? user.getMaster().getId()
+            : null;
+
+        // Для OWNER и ADMIN avatarUrl и masterId остаются null.
         return new AuthResponse(
             token,
             user.getId(),
             user.getFullName(),
             user.getEmail(),
             user.getRole().name(),
-            user.getMaster() != null ? user.getMaster().getId() : null
+            masterId,
+            avatarUrl
         );
     }
 }

@@ -1,6 +1,12 @@
 import {
-  LayoutDashboard, CalendarDays, ClipboardList, Users,
-  Sparkles, BriefcaseBusiness, ChartNoAxesCombined, Settings, Clock
+  LayoutDashboard,
+  CalendarDays,
+  ClipboardList,
+  Users,
+  Sparkles,
+  BriefcaseBusiness,
+  Settings,
+  Clock,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -19,7 +25,6 @@ export type PageId =
   | 'hours'
   | 'staff'
   | 'services'
-  | 'stats'
   | 'settings'
 
 export interface MenuItem {
@@ -38,7 +43,6 @@ export const MENU: MenuItem[] = [
   { id: 'hours', label: 'График мастеров', icon: Clock },
   { id: 'staff', label: 'Сотрудники', icon: Users },
   { id: 'services', label: 'Услуги', icon: Sparkles },
-  { id: 'stats', label: 'Статистика', icon: ChartNoAxesCombined },
   { id: 'settings', label: 'Настройки', icon: Settings },
 ]
 
@@ -55,7 +59,6 @@ export const PAGE_TITLES: Record<string, string> = {
   hours: 'График мастеров',
   staff: 'Сотрудники',
   services: 'Услуги',
-  stats: 'Статистика',
   settings: 'Настройки',
 }
 

@@ -19,10 +19,6 @@ import './App.css'
  * Координатор приложения: вызывает хуки, проверяет сессию и роль, отдаёт
  * готовые данные экранам. Своего доменного состояния, запросов и разметки
  * разделов здесь нет.
- *
- * Порядок хуков фиксирован, и все они вызываются до условных return — иначе
- * React получит разное число хуков между рендерами. Переносить их в экраны
- * нельзя: useCrmData и useMyAppointments нужны больше чем одной ветке.
  */
 function App() {
   const {
@@ -43,20 +39,27 @@ function App() {
   const { theme } = usePreferences()
   const dark = resolveTheme(theme) === 'dark'
 
-  // единственный владелец класса body.dark и синхронизации настроек между вкладками
+  // Единственный владелец класса body.dark и синхронизации настроек между вкладками.
   useEffect(() => startPreferenceSync(), [])
 
   const [activePage, setActivePage] = useActivePage()
 
   const crm = useCrmData(currentUser)
-  const clientActions = useClientActions({ clients: crm.clients, setClients: crm.setClients })
+  const clientActions = useClientActions({
+    clients: crm.clients,
+    setClients: crm.setClients,
+  })
   const masterActions = useMasterActions({
     setMasters: crm.setMasters,
     setMasterError: crm.setMasterError,
     setStaff: crm.setStaff,
   })
-  const staffActions = useStaffActions({ setStaff: crm.setStaff, setStaffError: crm.setStaffError })
-  const { myAppointments, myAppointmentsLoading, myAppointmentsError } = useMyAppointments(currentUser)
+  const staffActions = useStaffActions({
+    setStaff: crm.setStaff,
+    setStaffError: crm.setStaffError,
+  })
+  const { myAppointments, myAppointmentsLoading, myAppointmentsError } =
+    useMyAppointments(currentUser)
   const appointmentEditor = useAppointmentEditor({
     clients: crm.clients,
     onSaved: crm.refreshAppointments,
@@ -88,6 +91,7 @@ function App() {
       <MasterCabinetPage
         fullName={currentUser.fullName}
         masterId={currentUser.masterId}
+        avatarUrl={currentUser.avatarUrl}
         salonName={crm.salonName}
         dark={dark}
         onToggleTheme={toggleTheme}
@@ -100,13 +104,19 @@ function App() {
   }
 
   if (!['OWNER', 'ADMIN'].includes(currentUser.role)) {
-    return <UnsupportedRoleScreen fullName={currentUser.fullName} handleLogout={handleLogout} />
+    return (
+      <UnsupportedRoleScreen
+        fullName={currentUser.fullName}
+        handleLogout={handleLogout}
+      />
+    )
   }
 
   return (
     <AppLayout
       role={currentUser.role}
       fullName={currentUser.fullName}
+      avatarUrl={currentUser.avatarUrl}
       activePage={activePage}
       onNavigate={setActivePage}
       dark={dark}

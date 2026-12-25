@@ -1,20 +1,22 @@
 import { useState } from 'react'
+import { PAGE_TITLES } from '../app/navigation'
 
 const STORAGE_KEY = 'activePage'
 const DEFAULT_PAGE = 'dashboard'
 
 /**
- * Active section of the staff cabinet, restored from localStorage on mount
- * and written back on every switch — exactly the previous behaviour.
+ * Активный раздел кабинета, восстанавливается из localStorage.
  *
- * The value stays an arbitrary string: an unknown stored value is not
- * "corrected" here, it still reaches the "section is not built yet" stub.
- * This is the single owner of that state; App must not keep a second copy.
+ * Если сохранённое значение больше не соответствует ни одному разделу
+ * (например, после удаления пункта меню «Статистика»), сбрасываем на
+ * «dashboard», чтобы пользователь не увидел заголовок «undefined».
  */
 export function useActivePage() {
-  const [activePage, setActivePageState] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEY) || DEFAULT_PAGE
-  )
+  const [activePage, setActivePageState] = useState<string>(() => {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored && Object.hasOwn(PAGE_TITLES, stored)) return stored
+    return DEFAULT_PAGE
+  })
 
   function setActivePage(page: string) {
     setActivePageState(page)

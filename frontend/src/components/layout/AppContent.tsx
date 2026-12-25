@@ -33,6 +33,9 @@ export interface AppContentProps {
  * Основная область: заголовок раздела и одна из страниц по activePage.
  * Условия показа, набор пропсов и заглушка для нереализованных разделов
  * перенесены из App.tsx дословно. Бизнес-логика страниц сюда не переезжала.
+ *
+ * Отдельная страница «Статистика» удалена: все показатели теперь живут
+ * в DashboardPage и показываются сразу при входе в кабинет.
  */
 export default function AppContent({
   activePage,
@@ -43,10 +46,15 @@ export default function AppContent({
   staffActions,
   appointmentEditor,
 }: AppContentProps) {
+  // Защита от устаревших значений в localStorage (например, 'stats').
+  // useActivePage уже сбрасывает такие значения на 'dashboard', но на случай
+  // ручного редактирования localStorage оставляем fallback в заголовке.
+  const pageTitle = PAGE_TITLES[activePage] ?? 'Раздел не найден'
+
   return (
     <main className="main-content">
       <div className="page active">
-        <h1 className="page-title">{PAGE_TITLES[activePage]}</h1>
+        <h1 className="page-title">{pageTitle}</h1>
         {activePage === 'dashboard' && (
           <DashboardPage
             salonName={crm.salonName}
@@ -119,7 +127,7 @@ export default function AppContent({
         )}
         {!isImplementedPage(activePage) && (
           <p className="page-subtitle">
-            Раздел «{PAGE_TITLES[activePage]}». Работа над ним ещё впереди.
+            Раздел «{PAGE_TITLES[activePage] ?? 'неизвестный'}». Работа над ним ещё впереди.
           </p>
         )}
       </div>

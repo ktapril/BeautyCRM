@@ -59,6 +59,9 @@ export type UserRole = 'OWNER' | 'ADMIN' | 'MASTER' | 'CLIENT'
  *
  * Поле masterId заполнено только у MASTER и может быть null, если карточка
  * мастера к аккаунту не привязана.
+ * 
+ * Поле avatarUrl заполняется из photoUrl связанной карточки мастера/клиента.
+ * Для OWNER и ADMIN всегда null (фронтенд показывает инициалы).
  */
 export interface SessionUser {
   id: number
@@ -66,4 +69,5 @@ export interface SessionUser {
   email: string
   role: UserRole
   masterId: number | null
+  avatarUrl?: string | null
 }

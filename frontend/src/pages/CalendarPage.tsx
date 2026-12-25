@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react'
-import { getMasters, getClients, getAppointments, getMasterSchedule } from '../services/api'
-import type { MasterSchedule } from '../services/api'
-import type { AppointmentLite, ClientLite, MasterLite } from '../types'
+import { getMasters, getClients } from '../services/api'
+import type { ClientLite, MasterLite } from '../types'
 import AppointmentFormModal from '../components/AppointmentFormModal'
+import AppointmentDetailModal, { type DetailAppointment } from '../components/appointments/AppointmentDetailModal'
+import { useCalendarAppointments, type DayAppointment } from '../hooks/useCalendarAppointments'
 import { STATUS_LABELS, TIME_OFF_LABELS, errorText, isoWeekday, money, todayIso, timeOf } from './shared'
-import { usePreferences } from '../preferences'
 import '../styles/angel-face.css'
-
-/** Backend Appointment JSON carries more fields than the lite type declares. */
-type DayAppointment = AppointmentLite & {
-  serviceId?: number | null
-  notes?: string | null
-  price?: number | null
-}
 
 interface EditorState {
   appointmentId: number | null
@@ -25,29 +18,27 @@ interface EditorState {
 }
 
 interface Props {
-  /** Lets the parent (dashboard, lists) refresh right after a save. */
   onDataChanged?: () => void
 }
 
 /**
- * Day view of one master: working time, time off, appointments.
- * Creating and editing both go through the shared AppointmentFormModal;
- * the backend re-checks the schedule on every save.
- * Two device preferences apply here: showing cancelled rows and the price column.
+ * День мастера: расписание, записи и работа с клиентами.
+ * Создание и редактирование идут через общий AppointmentFormModal;
+ * смена статуса — через AppointmentDetailModal.
  */
 export default function CalendarPage({ onDataChanged }: Props) {
-  const prefs = usePreferences()
   const [masters, setMasters] = useState<MasterLite[]>([])
   const [clients, setClients] = useState<ClientLite[]>([])
   const [masterId, setMasterId] = useState('')
   const [date, setDate] = useState(todayIso())
-  const [schedule, setSchedule] = useState<MasterSchedule | null>(null)
-  const [appointments, setAppointments] = useState<DayAppointment[]>([])
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
+
+  // Загрузка данных календаря вынесена в хук
+  const { schedule, appointments, loading: apptLoading, error: apptError, reload, updateAppointmentLocally } =
+    useCalendarAppointments(masterId, date)
+
   const [editor, setEditor] = useState<EditorState | null>(null)
-  const [version, setVersion] = useState(0)
-  const reload = () => setVersion((v) => v + 1)
+  const [detailAppointment, setDetailAppointment] = useState<DetailAppointment | null>(null)
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
     let active = true
@@ -57,27 +48,12 @@ export default function CalendarPage({ onDataChanged }: Props) {
         setMasters(m.filter((x) => !x.deleted))
         setClients(c.filter((x) => !x.deleted))
       })
-      .catch((e) => { if (active) setError(errorText(e)) })
+      .catch((e) => { if (active) console.error(errorText(e)) })
     return () => { active = false }
   }, [])
 
-  useEffect(() => {
-    if (!masterId) return
-    let active = true
-    Promise.all([getMasterSchedule(Number(masterId), date), getAppointments()])
-      .then(([loadedSchedule, all]) => {
-        if (!active) return
-        setSchedule(loadedSchedule)
-        setAppointments((all as DayAppointment[]).filter((a) => a.masterId === Number(masterId)))
-        setError('')
-      })
-      .catch((e) => { if (active) setError(errorText(e)) })
-    return () => { active = false }
-  }, [masterId, date, version])
-
   function changeMaster(value: string) {
     setMasterId(value)
-    setSchedule(null)
     setMessage('')
   }
 
@@ -87,7 +63,9 @@ export default function CalendarPage({ onDataChanged }: Props) {
   }
 
   const clientOf = (id: number) => clients.find((c) => c.id === id)
+  const masterOf = (id: number) => masters.find((m) => m.id === id)
   const clientName = (id: number) => clientOf(id)?.fullName ?? `Клиент №${id}`
+  const masterName = (id: number) => masterOf(id)?.fullName ?? `Мастер №${id}`
 
   function openCreate() {
     setMessage('')
@@ -115,9 +93,18 @@ export default function CalendarPage({ onDataChanged }: Props) {
       masterId: appointment.masterId,
       serviceId: appointment.serviceId ?? null,
       date: appointment.startTime.slice(0, 10),
-      // machine-readable "HH:mm": timeOf() is display-only and may be 12-hour
-      time: appointment.startTime.slice(11, 16),
+      time: timeOf(appointment.startTime),
       notes: appointment.notes ?? '',
+    })
+    // Закрываем детальную модалку, если она открыта
+    setDetailAppointment(null)
+  }
+
+  function openDetail(appointment: DayAppointment) {
+    setDetailAppointment({
+      ...appointment,
+      clientName: clientName(appointment.clientId),
+      clientPhone: clientOf(appointment.clientId)?.phone,
     })
   }
 
@@ -126,16 +113,25 @@ export default function CalendarPage({ onDataChanged }: Props) {
     onDataChanged?.()
   }
 
+  function handleStatusUpdated(newStatus: string) {
+    if (!detailAppointment) return
+    // Мгновенно обновляем и список, и открытую карточку через хук
+    updateAppointmentLocally(detailAppointment.id, { status: newStatus })
+    setDetailAppointment((prev) => (prev ? { ...prev, status: newStatus } : null))
+    setMessage(`Статус записи изменен на: ${STATUS_LABELS[newStatus] || newStatus}`)
+    // Уведомляем родителя о необходимости обновления общих списков
+    onDataChanged?.()
+  }
+
   const weekday = isoWeekday(date)
   const dayStart = `${date}T00:00:00`
   const dayEnd = `${date}T23:59:59`
   const working = schedule?.workingHours.filter((h) => h.weekday === weekday) ?? []
   const timeOff = schedule?.timeOff.filter((o) => o.startAt < dayEnd && o.endAt > dayStart) ?? []
+
   const dayAppointments = appointments
     .filter((a) => a.startTime.startsWith(date))
-    .filter((a) => prefs.calendarShowCanceled || a.status !== 'CANCELED')
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
-  const columns = prefs.calendarShowPrice ? 6 : 5
 
   return (
     <div className="af-scope">
@@ -158,10 +154,10 @@ export default function CalendarPage({ onDataChanged }: Props) {
         </button>
       </div>
 
-      {error && <p className="af-alert af-alert-error" role="alert">{error}</p>}
+      {apptError && <p className="af-alert af-alert-error" role="alert">{apptError}</p>}
       {message && <p className="af-alert af-alert-success" role="status">{message}</p>}
 
-      {masterId && schedule && (
+      {masterId && schedule && !apptLoading && (
         <>
           <div className="af-chips">
             <span className="af-chip af-chip-work">
@@ -185,20 +181,23 @@ export default function CalendarPage({ onDataChanged }: Props) {
                   <th>Время</th>
                   <th>Клиент</th>
                   <th>Услуга</th>
-                  {prefs.calendarShowPrice && <th>Стоимость</th>}
+                  <th>Стоимость</th>
                   <th>Статус</th>
                   <th>Действия</th>
                 </tr>
               </thead>
               <tbody>
                 {dayAppointments.map((a) => (
-                  <tr key={a.id}>
+                  <tr
+                    key={a.id}
+                    onClick={() => openDetail(a)}
+                    style={{ cursor: 'pointer' }}
+                    title="Нажмите для просмотра деталей и смены статуса"
+                  >
                     <td className="af-time">{timeOf(a.startTime)}–{timeOf(a.endTime)}</td>
                     <td>{clientName(a.clientId)}</td>
                     <td>{a.serviceName}</td>
-                    {prefs.calendarShowPrice && (
-                      <td>{a.price === null || a.price === undefined ? '—' : money(a.price)}</td>
-                    )}
+                    <td>{a.price === null || a.price === undefined ? '—' : money(a.price)}</td>
                     <td>
                       <span className={`af-status af-status-${a.status}`}>
                         {STATUS_LABELS[a.status] ?? a.status}
@@ -209,7 +208,10 @@ export default function CalendarPage({ onDataChanged }: Props) {
                         type="button"
                         className="af-btn af-btn-soft af-btn-sm"
                         aria-label={`Изменить запись ${timeOf(a.startTime)}`}
-                        onClick={() => openEdit(a)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openEdit(a)
+                        }}
                       >
                         Изменить
                       </button>
@@ -217,7 +219,7 @@ export default function CalendarPage({ onDataChanged }: Props) {
                   </tr>
                 ))}
                 {dayAppointments.length === 0 && (
-                  <tr><td colSpan={columns}>Записей на этот день нет</td></tr>
+                  <tr><td colSpan={6}>Записей на этот день нет</td></tr>
                 )}
               </tbody>
             </table>
@@ -225,10 +227,23 @@ export default function CalendarPage({ onDataChanged }: Props) {
         </>
       )}
 
+      {apptLoading && <p className="page-subtitle">Загрузка данных календаря...</p>}
+
       {!masterId && (
         <div className="af-empty">Выберите мастера, чтобы увидеть его день и записать клиента.</div>
       )}
 
+      {/* Модалка деталей и смены статуса */}
+      {detailAppointment && (
+        <AppointmentDetailModal
+          appointment={detailAppointment}
+          masterName={masterName(detailAppointment.masterId)}
+          onClose={() => setDetailAppointment(null)}
+          onStatusUpdated={handleStatusUpdated}
+        />
+      )}
+
+      {/* Модалка полноценного редактирования/создания */}
       {editor && (
         <AppointmentFormModal
           appointmentId={editor.appointmentId}
